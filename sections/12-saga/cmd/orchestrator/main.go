@@ -13,9 +13,8 @@ import (
 	"github.com/segmentio/kafka-go"
 )
 
-// State machine per trip — kept in memory for this section. In production
-// you persist the state to a compacted topic keyed by tripId so the
-// orchestrator can recover.
+// Per-trip state, kept in memory for this section. Production sagas persist
+// state to a compacted topic keyed by tripId so the orchestrator can recover.
 type tripState struct {
 	flightDone bool
 	hotelDone  bool
@@ -28,97 +27,29 @@ func main() {
 	Run(ctx)
 }
 
+// Run drives the saga state machine.
+//
+// TODO:
+//   1. Build a single *kafka.Writer (Topic empty — set on each Message).
+//   2. Start consumers on each of these topics with unique group IDs:
+//        saga.TopicRequested      → start the saga: store state, emit ReserveFlight
+//        saga.TopicFlightReserved → mark flight done, emit ReserveHotel
+//        saga.TopicHotelReserved  → mark hotel done, emit ReserveCar
+//        saga.TopicCarReserved    → emit Confirmed, drop the state
+//        saga.TopicCarFailed      → COMPENSATE: if hotelDone emit HotelCancelled,
+//                                   if flightDone emit FlightCancelled, then
+//                                   emit Aborted; drop the state.
+//   3. The compensation order matters — undo in reverse.
+//   4. All state mutations need a mutex.
+//
+// Each emit is `w.WriteMessages(ctx, kafka.Message{Topic: ..., Key: ..., Value: ...})`.
 func Run(ctx context.Context) {
-	w := &kafka.Writer{Addr: kafka.TCP(shared.Broker()), Balancer: &kafka.Hash{}, RequiredAcks: kafka.RequireAll}
-	defer w.Close()
-
-	var mu sync.Mutex
-	trips := map[string]*tripState{}
-
-	emit := func(topic, key string, val any) {
-		_ = w.WriteMessages(ctx, kafka.Message{Topic: topic, Key: []byte(key), Value: saga.Marshal(val)})
-	}
-
-	readers := map[string]*kafka.Reader{}
-	for _, tp := range []string{saga.TopicRequested, saga.TopicFlightReserved, saga.TopicHotelReserved, saga.TopicCarReserved, saga.TopicCarFailed} {
-		readers[tp] = kafka.NewReader(kafka.ReaderConfig{
-			Brokers: []string{shared.Broker()}, Topic: tp, GroupID: "orchestrator-" + tp,
-			StartOffset: kafka.FirstOffset, MinBytes: 1, MaxBytes: 10e6,
-		})
-		defer readers[tp].Close()
-	}
-
-	consume := func(topic string, handle func([]byte)) {
-		go func() {
-			for {
-				m, err := readers[topic].ReadMessage(ctx)
-				if err != nil {
-					return
-				}
-				handle(m.Value)
-			}
-		}()
-	}
-
-	consume(saga.TopicRequested, func(b []byte) {
-		req, _ := saga.Unmarshal[saga.TripRequest](b)
-		mu.Lock()
-		trips[req.TripID] = &tripState{forceFail: req.ForceFail}
-		mu.Unlock()
-		log.Printf("[saga] trip %s requested (forceFail=%q)", req.TripID, req.ForceFail)
-		emit(saga.TopicReserveFlight, req.TripID, saga.Reservation{TripID: req.TripID, ForceFail: req.ForceFail})
-	})
-
-	consume(saga.TopicFlightReserved, func(b []byte) {
-		r, _ := saga.Unmarshal[saga.Reservation](b)
-		mu.Lock()
-		s := trips[r.TripID]
-		if s != nil {
-			s.flightDone = true
-		}
-		mu.Unlock()
-		log.Printf("[saga] %s: flight reserved, requesting hotel", r.TripID)
-		emit(saga.TopicReserveHotel, r.TripID, saga.Reservation{TripID: r.TripID, ForceFail: r.ForceFail})
-	})
-
-	consume(saga.TopicHotelReserved, func(b []byte) {
-		r, _ := saga.Unmarshal[saga.Reservation](b)
-		mu.Lock()
-		s := trips[r.TripID]
-		if s != nil {
-			s.hotelDone = true
-		}
-		mu.Unlock()
-		log.Printf("[saga] %s: hotel reserved, requesting car", r.TripID)
-		emit(saga.TopicReserveCar, r.TripID, saga.Reservation{TripID: r.TripID, ForceFail: r.ForceFail})
-	})
-
-	consume(saga.TopicCarReserved, func(b []byte) {
-		r, _ := saga.Unmarshal[saga.Reservation](b)
-		log.Printf("[saga] %s: car reserved — TRIP CONFIRMED", r.TripID)
-		emit(saga.TopicConfirmed, r.TripID, saga.Outcome{TripID: r.TripID})
-		mu.Lock()
-		delete(trips, r.TripID)
-		mu.Unlock()
-	})
-
-	consume(saga.TopicCarFailed, func(b []byte) {
-		o, _ := saga.Unmarshal[saga.Outcome](b)
-		log.Printf("[saga] %s: car FAILED — compensating", o.TripID)
-		mu.Lock()
-		s := trips[o.TripID]
-		mu.Unlock()
-		if s != nil && s.hotelDone {
-			emit(saga.TopicHotelCancelled, o.TripID, saga.Cancel{TripID: o.TripID, Reason: o.Reason})
-		}
-		if s != nil && s.flightDone {
-			emit(saga.TopicFlightCancelled, o.TripID, saga.Cancel{TripID: o.TripID, Reason: o.Reason})
-		}
-		emit(saga.TopicAborted, o.TripID, saga.Outcome{TripID: o.TripID, Reason: o.Reason})
-		mu.Lock()
-		delete(trips, o.TripID)
-		mu.Unlock()
-	})
-
-	<-ctx.Done()
+	var (
+		mu    sync.Mutex
+		trips = map[string]*tripState{}
+	)
+	_, _ = mu, trips
+	log.Println("[orchestrator] not implemented yet — see TODO in cmd/orchestrator/main.go")
+	_, _, _ = shared.Broker(), saga.TopicRequested, kafka.Hash{}
+	panic("TODO: implement the orchestration state machine described above")
 }

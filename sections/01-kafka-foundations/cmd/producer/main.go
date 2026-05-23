@@ -22,7 +22,7 @@ func main() {
 
 	for i := 0; i < 20; i++ {
 		o := orders.Order{
-			OrderID:  fmt.Sprintf("ORD-%03d", i%5), // 5 distinct orders, 4 events each
+			OrderID:  fmt.Sprintf("ORD-%03d", i%5),
 			UserID:   "user-42",
 			Amount:   19.99 + float64(i),
 			Currency: "USD",
@@ -36,26 +36,23 @@ func main() {
 	}
 }
 
-// NewWriter returns a Writer that partitions by message key.
+// NewWriter returns a kafka-go Writer wired for this section.
+//
+// TODO:
+//   - Set Addr from broker (use kafka.TCP)
+//   - Set Topic = "order-placed"
+//   - Set Balancer to &kafka.Hash{} so messages are routed by key
+//   - RequiredAcks = kafka.RequireAll for durability
 func NewWriter(broker string) *kafka.Writer {
-	return &kafka.Writer{
-		Addr:         kafka.TCP(broker),
-		Topic:        topic,
-		Balancer:     &kafka.Hash{},
-		RequiredAcks: kafka.RequireAll,
-	}
+	panic("TODO: build *kafka.Writer per the comments above")
 }
 
-// Publish marshals the order and writes it with the order ID as the key.
+// Publish marshals the order and writes it with the OrderID as the key.
+//
+// TODO: marshal `o`, then call w.WriteMessages with a kafka.Message whose
+// Key = o.PartitionKey() and Value = the marshaled bytes.
 func Publish(ctx context.Context, w *kafka.Writer, o orders.Order) error {
-	body, err := o.Marshal()
-	if err != nil {
-		return err
-	}
-	return w.WriteMessages(ctx, kafka.Message{
-		Key:   o.PartitionKey(),
-		Value: body,
-	})
+	panic("TODO: marshal o and write a kafka.Message keyed by o.PartitionKey()")
 }
 
 func eventForSeq(i int) string {

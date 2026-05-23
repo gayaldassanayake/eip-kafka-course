@@ -2,7 +2,6 @@ package filter
 
 import (
 	"encoding/json"
-	"strings"
 )
 
 const (
@@ -23,14 +22,15 @@ func Unmarshal(b []byte) (Order, error) {
 	return o, err
 }
 
-// KeepOrder is true when the order should pass through, false when it should
-// be filtered out. Centralizing this predicate is the whole point.
+// KeepOrder is true when the order should pass through, false when filtered.
+//
+// TODO:
+//   - Drop orders whose Email ends with "@test.example" (case insensitive)
+//   - Drop orders with Amount < 1.00
+//   - Keep everything else
+//
+// Centralizing this predicate in one function is the whole point. Every
+// downstream gets clean data without each one re-implementing the rules.
 func KeepOrder(o Order) bool {
-	if strings.HasSuffix(strings.ToLower(o.Email), "@test.example") {
-		return false
-	}
-	if o.Amount < 1.00 {
-		return false
-	}
-	return true
+	panic("TODO: return false for test emails and sub-$1 orders, true otherwise")
 }

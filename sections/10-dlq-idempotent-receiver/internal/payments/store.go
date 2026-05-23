@@ -3,11 +3,9 @@ package payments
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const (
@@ -39,9 +37,6 @@ func DSN() string {
 	return "postgres://eip:eip@localhost:5432/eip?sslmode=disable"
 }
 
-// Schema is the migration applied by Init. Two tables:
-//   - idempotency: a row marks "this eventId has been processed"
-//   - payments: the real business outcome
 const Schema = `
 CREATE TABLE IF NOT EXISTS idempotency (
   event_id TEXT PRIMARY KEY,
@@ -60,28 +55,22 @@ func Init(ctx context.Context, conn *pgx.Conn) error {
 }
 
 // ChargeIdempotent inserts the idempotency row and the payment row in one
-// transaction. If the idempotency row already exists, the insert fails with a
-// unique violation — we treat that as success ("already processed").
+// transaction.
+//
+// TODO:
+//   1. BEGIN transaction
+//   2. INSERT INTO idempotency(event_id) VALUES ($1) with e.EventID
+//      - If you get a unique-violation (pgconn.PgError code "23505"),
+//        the event was processed before: return (true, nil) — that's the
+//        whole point of idempotency.
+//   3. INSERT INTO payments(order_id, amount) VALUES ($1, $2) with
+//      ON CONFLICT (order_id) DO NOTHING so a retry that gets past the
+//      idempotency check doesn't violate the primary key.
+//   4. COMMIT and return (false, nil)
+//
+// Returning (alreadyProcessed, error) lets the caller log + ack accordingly.
 func ChargeIdempotent(ctx context.Context, conn *pgx.Conn, e Event) (alreadyProcessed bool, err error) {
-	tx, err := conn.Begin(ctx)
-	if err != nil {
-		return false, err
-	}
-	defer tx.Rollback(ctx)
-
-	if _, err := tx.Exec(ctx, `INSERT INTO idempotency(event_id) VALUES ($1)`, e.EventID); err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" { // unique_violation
-			return true, nil
-		}
-		return false, err
-	}
-	if _, err := tx.Exec(ctx,
-		`INSERT INTO payments(order_id, amount) VALUES ($1, $2)
-		 ON CONFLICT (order_id) DO NOTHING`, e.OrderID, e.Amount); err != nil {
-		return false, err
-	}
-	return false, tx.Commit(ctx)
+	panic("TODO: implement per the comment block — transactional idempotent insert")
 }
 
 func CountPayments(ctx context.Context, conn *pgx.Conn) (int, error) {

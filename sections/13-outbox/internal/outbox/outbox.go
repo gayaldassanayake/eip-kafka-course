@@ -46,23 +46,20 @@ func Init(ctx context.Context, conn *pgx.Conn) error {
 	return err
 }
 
-// PlaceOrder writes to the orders table AND the outbox in a single transaction.
-// Atomic w.r.t. both — that's the whole point of the pattern.
+// PlaceOrder writes to the orders table AND the outbox in a SINGLE transaction.
+// That atomicity is the entire reason this pattern exists.
+//
+// TODO:
+//   1. BEGIN tx
+//   2. INSERT INTO orders(order_id, user_id, amount) VALUES ($1, $2, $3)
+//   3. json.Marshal the OrderEvent and
+//      INSERT INTO outbox(topic, key, payload) VALUES (Topic, []byte(orderId), payload)
+//   4. COMMIT
+//
+// If anything in steps 2-3 fails, the rollback unwinds both writes. Compare
+// this to the broken "write DB then publish Kafka" sequence in the README.
 func PlaceOrder(ctx context.Context, conn *pgx.Conn, o OrderEvent) error {
-	tx, err := conn.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-
-	if _, err := tx.Exec(ctx, `INSERT INTO orders(order_id, user_id, amount) VALUES ($1, $2, $3)`, o.OrderID, o.UserID, o.Amount); err != nil {
-		return err
-	}
-	payload, _ := json.Marshal(o)
-	if _, err := tx.Exec(ctx, `INSERT INTO outbox(topic, key, payload) VALUES ($1, $2, $3)`, Topic, []byte(o.OrderID), payload); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	panic("TODO: atomic insert of orders + outbox per the comment")
 }
 
 type PendingRow struct {
@@ -72,33 +69,25 @@ type PendingRow struct {
 	Payload []byte
 }
 
-// Pending returns up to `limit` undelivered rows, using SKIP LOCKED so two
-// relays don't republish the same row.
+// Pending returns up to `limit` undelivered outbox rows.
+//
+// TODO: SELECT id, topic, key, payload FROM outbox
+//   WHERE delivered_at IS NULL
+//   ORDER BY id
+//   LIMIT $1
+//   FOR UPDATE SKIP LOCKED
+//
+// The SKIP LOCKED is what lets you run multiple relay instances without them
+// double-publishing the same row.
 func Pending(ctx context.Context, conn *pgx.Conn, limit int) ([]PendingRow, error) {
-	rows, err := conn.Query(ctx,
-		`SELECT id, topic, key, payload FROM outbox
-		 WHERE delivered_at IS NULL
-		 ORDER BY id
-		 LIMIT $1
-		 FOR UPDATE SKIP LOCKED`, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []PendingRow
-	for rows.Next() {
-		var r PendingRow
-		if err := rows.Scan(&r.ID, &r.Topic, &r.Key, &r.Payload); err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, nil
+	panic("TODO: SELECT undelivered rows with FOR UPDATE SKIP LOCKED")
 }
 
+// MarkDelivered stamps an outbox row so the relay won't republish it.
+//
+// TODO: UPDATE outbox SET delivered_at = now() WHERE id = $1
 func MarkDelivered(ctx context.Context, conn *pgx.Conn, id int64) error {
-	_, err := conn.Exec(ctx, `UPDATE outbox SET delivered_at = now() WHERE id = $1`, id)
-	return err
+	panic("TODO: UPDATE outbox SET delivered_at = now() WHERE id = $1")
 }
 
 func CountUndelivered(ctx context.Context, conn *pgx.Conn) (int, error) {
@@ -106,3 +95,6 @@ func CountUndelivered(ctx context.Context, conn *pgx.Conn) (int, error) {
 	err := conn.QueryRow(ctx, `SELECT COUNT(*) FROM outbox WHERE delivered_at IS NULL`).Scan(&n)
 	return n, err
 }
+
+// silence unused-import lint if the student doesn't immediately reach for json
+var _ = json.Marshal

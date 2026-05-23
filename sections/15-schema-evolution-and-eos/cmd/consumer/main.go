@@ -11,18 +11,15 @@ import (
 
 	"github.com/eip-kafka-course/section15/internal/orders"
 	"github.com/eip-kafka-course/shared"
+	"github.com/santhosh-tekuri/jsonschema/v5"
 	"github.com/segmentio/kafka-go"
 )
 
-// A "near-exactly-once" enricher: read v2-validated orders, multiply amount by
-// 1.10 (tax), publish to TopicOut, then commit the input offset.
-//
-// True exactly-once requires Kafka transactions wrapping the publish + offset
-// commit; kafka-go's higher-level Writer doesn't expose them directly. The
-// README documents this gap. For the test we get the practical behavior we
-// want — no duplicate output for the same input — by combining:
-//   - idempotent inserts upstream (publishing is at-least-once)
-//   - de-duplication keyed by orderId at the verifier
+// "Near-exactly-once" enricher: validate input against the v2 schema,
+// multiply amount by 1.10 (simulated tax), publish to TopicOut, THEN commit
+// the input offset. Manual commit-after-write is what gives us at-most-once
+// re-publish under normal operation; full EOS in Go needs the lower-level
+// transactional API and is discussed in the README.
 func main() {
 	schema := flag.String("schema", "../schemas/order-placed.v2.json", "path to JSON Schema")
 	flag.Parse()
@@ -39,7 +36,7 @@ func main() {
 		Brokers: []string{shared.Broker()}, Topic: orders.TopicIn,
 		GroupID: "enricher", StartOffset: kafka.FirstOffset,
 		MinBytes: 1, MaxBytes: 10e6,
-		CommitInterval: 0, // we commit manually after successful write
+		CommitInterval: 0,
 	})
 	defer r.Close()
 	w := &kafka.Writer{
@@ -54,23 +51,30 @@ func main() {
 		if err != nil {
 			return
 		}
-		if err := orders.Validate(val, m.Value); err != nil {
-			log.Printf("schema validation failed p=%d off=%d: %v", m.Partition, m.Offset, err)
-			_ = r.CommitMessages(ctx, m) // skip past bad data
-			continue
-		}
-		var o orders.Order
-		if err := json.Unmarshal(m.Value, &o); err != nil {
-			_ = r.CommitMessages(ctx, m)
-			continue
-		}
-		o.Amount = o.Amount * 1.10
-		if err := w.WriteMessages(ctx, kafka.Message{Key: []byte(o.OrderID), Value: orders.Marshal(o)}); err != nil {
-			log.Printf("publish %s: %v — will retry on restart", o.OrderID, err)
-			continue // don't commit — we'll reprocess
-		}
-		if err := r.CommitMessages(ctx, m); err != nil {
-			log.Printf("commit: %v", err)
+		if err := processAndCommit(ctx, r, w, val, m); err != nil {
+			log.Printf("p=%d off=%d: %v", m.Partition, m.Offset, err)
 		}
 	}
+}
+
+// processAndCommit validates, transforms, publishes, and commits IN THAT ORDER.
+// The order matters — see the explanation at the end.
+//
+// TODO:
+//   1. Validate m.Value against `val` (orders.Validate). If invalid:
+//      log, COMMIT (skip past the bad message), and return nil.
+//   2. json.Unmarshal m.Value into orders.Order. On error: log + commit + return.
+//   3. Multiply o.Amount by 1.10.
+//   4. w.WriteMessages with Key=o.OrderID and Value=orders.Marshal(o).
+//      If publish fails: DO NOT commit — return the error so we retry next loop.
+//   5. r.CommitMessages(ctx, m).
+//
+// Why the order matters:
+//   - Publish-then-crash-before-commit  → at-least-once (we re-publish)
+//   - Commit-then-crash-before-publish  → at-most-once (we lost a message)
+// True EOS wraps publish + commit in a single Kafka transaction, which is the
+// gap the README documents.
+func processAndCommit(ctx context.Context, r *kafka.Reader, w *kafka.Writer, val *jsonschema.Schema, m kafka.Message) error {
+	_ = json.Unmarshal
+	panic("TODO: implement per the comment block above")
 }

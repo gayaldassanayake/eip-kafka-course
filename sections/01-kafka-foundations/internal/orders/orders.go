@@ -10,7 +10,7 @@ type Order struct {
 	UserID   string  `json:"userId"`
 	Amount   float64 `json:"amount"`
 	Currency string  `json:"currency"`
-	Event    string  `json:"event"` // "placed", "paid", "shipped" — used to demonstrate per-order ordering
+	Event    string  `json:"event"`
 	Seq      int     `json:"seq"`
 }
 
@@ -25,8 +25,11 @@ func Unmarshal(b []byte) (Order, error) {
 }
 
 // PartitionKey returns the bytes Kafka uses to assign this order's events to a
-// partition. Returning OrderID guarantees that all events for one order go to
-// the same partition and therefore are read in publish order.
+// partition. The whole point of section 01 is per-key ordering — all events
+// for one orderId must end up on the same partition.
+//
+// TODO: return a byte slice derived from the OrderID so the producer's hash
+// balancer routes all events for one order to the same partition.
 func (o Order) PartitionKey() []byte {
-	return []byte(o.OrderID)
+	panic("TODO: implement PartitionKey — return []byte derived from o.OrderID")
 }

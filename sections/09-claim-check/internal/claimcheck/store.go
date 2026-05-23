@@ -1,10 +1,8 @@
 package claimcheck
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"os"
 
 	"github.com/minio/minio-go/v7"
@@ -30,8 +28,6 @@ func Unmarshal(b []byte) (Reference, error) {
 	return r, err
 }
 
-// NewClient builds a MinIO client pointing at the docker-compose minio service.
-// Endpoint and credentials can be overridden via env vars.
 func NewClient() (*minio.Client, error) {
 	endpoint := getenv("MINIO_ENDPOINT", "localhost:9000")
 	access := getenv("MINIO_ACCESS_KEY", "minioadmin")
@@ -53,19 +49,22 @@ func EnsureBucket(ctx context.Context, c *minio.Client, bucket string) error {
 	return c.MakeBucket(ctx, bucket, minio.MakeBucketOptions{})
 }
 
+// Upload writes `data` to MinIO at (bucket, key). The producer calls this
+// BEFORE publishing the reference event — that way a consumer never sees a
+// reference pointing at a missing object.
+//
+// TODO: c.PutObject(ctx, bucket, key, bytes.NewReader(data), int64(len(data)),
+// minio.PutObjectOptions{ContentType: contentType})
 func Upload(ctx context.Context, c *minio.Client, bucket, key string, data []byte, contentType string) error {
-	_, err := c.PutObject(ctx, bucket, key, bytes.NewReader(data), int64(len(data)),
-		minio.PutObjectOptions{ContentType: contentType})
-	return err
+	panic("TODO: c.PutObject — see comment")
 }
 
+// Download reads the blob back. The consumer calls this AFTER reading the
+// reference event.
+//
+// TODO: c.GetObject + io.ReadAll. Close the object handle.
 func Download(ctx context.Context, c *minio.Client, bucket, key string) ([]byte, error) {
-	obj, err := c.GetObject(ctx, bucket, key, minio.GetObjectOptions{})
-	if err != nil {
-		return nil, err
-	}
-	defer obj.Close()
-	return io.ReadAll(obj)
+	panic("TODO: c.GetObject + io.ReadAll; remember to Close the object")
 }
 
 func getenv(k, def string) string {

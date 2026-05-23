@@ -2,42 +2,29 @@ package orders
 
 import (
 	"context"
-	"errors"
-	"log"
 
-	"github.com/eip-kafka-course/shared"
 	"github.com/segmentio/kafka-go"
 )
 
-// NewReader returns a consumer-group reader. Two consumers built with the same
-// group share the load (P2P); consumers in different groups each see every
-// message (Pub-Sub).
+// NewReader returns a consumer-group reader.
+//
+// The whole point of section 02: two consumers built with the SAME group share
+// the load (Point-to-Point semantics); consumers in DIFFERENT groups each see
+// every message (Publish-Subscribe semantics).
+//
+// TODO:
+//   - kafka.NewReader, Brokers from shared.Broker()
+//   - Topic from the `topic` parameter
+//   - GroupID from the `group` parameter
+//   - StartOffset = kafka.FirstOffset so a freshly-created group replays history
 func NewReader(group, topic string) *kafka.Reader {
-	return kafka.NewReader(kafka.ReaderConfig{
-		Brokers:     []string{shared.Broker()},
-		Topic:       topic,
-		GroupID:     group,
-		StartOffset: kafka.FirstOffset,
-		MinBytes:    1,
-		MaxBytes:    10e6,
-	})
+	panic("TODO: build *kafka.Reader using kafka.NewReader and the config above")
 }
 
-// RunConsumer reads orders and calls handle for each one. Stops on ctx.Done.
+// RunConsumer reads orders and calls handle for each. Stops on ctx.Done.
+//
+// TODO: loop on r.ReadMessage(ctx). For each message, Unmarshal and call handle.
+// On ctx canceled/deadline, return nil.
 func RunConsumer(ctx context.Context, r *kafka.Reader, label string, handle func(Order)) error {
-	for {
-		m, err := r.ReadMessage(ctx)
-		if err != nil {
-			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-				return nil
-			}
-			return err
-		}
-		o, err := Unmarshal(m.Value)
-		if err != nil {
-			log.Printf("[%s] skip malformed: %v", label, err)
-			continue
-		}
-		handle(o)
-	}
+	panic("TODO: implement the read loop")
 }

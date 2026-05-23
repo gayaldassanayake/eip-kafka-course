@@ -38,22 +38,23 @@ func main() {
 		if err != nil {
 			continue
 		}
-		mu.Lock()
-		state[c.OrderID]++
-		picked := state[c.OrderID]
-		complete := picked == c.Total
-		if complete {
-			delete(state, c.OrderID)
-		}
-		mu.Unlock()
-
-		if complete {
-			ready := orders.OrderReady{OrderID: c.OrderID, PickedLines: picked}
-			if err := w.WriteMessages(ctx, kafka.Message{Key: []byte(c.OrderID), Value: orders.MustMarshal(ready)}); err != nil {
-				log.Printf("publish ready: %v", err)
-			} else {
-				log.Printf("complete %s (%d lines)", c.OrderID, picked)
-			}
+		if err := handleConfirm(ctx, w, &mu, state, c); err != nil {
+			log.Printf("handle %s: %v", c.OrderID, err)
 		}
 	}
+}
+
+// handleConfirm updates the per-order count and emits OrderReady once all
+// expected picks have arrived.
+//
+// TODO:
+//   1. Increment state[c.OrderID] under the mutex.
+//   2. If state[c.OrderID] == c.Total: the order is complete — delete state[c.OrderID]
+//      and publish an orders.OrderReady to orders.TopicReady keyed by c.OrderID.
+//
+// Production aggregators also handle:
+//   - Timeouts (some confirmations never arrive) — drop after a wall-clock deadline
+//   - Restarts — durable state instead of an in-memory map (Postgres / Kafka Streams state store)
+func handleConfirm(ctx context.Context, w *kafka.Writer, mu *sync.Mutex, state map[string]int, c orders.PickConfirmed) error {
+	panic("TODO: update state under the mutex, emit OrderReady when state == c.Total")
 }

@@ -25,33 +25,22 @@ func NewGatherer() *Gatherer {
 		chans: make(map[string]chan quote.Response),
 		reader: kafka.NewReader(kafka.ReaderConfig{
 			Brokers: []string{shared.Broker()}, Topic: quote.TopicRes,
-			// Fresh group per process: every requester should see every response.
 			GroupID:     fmt.Sprintf("requester-%d", time.Now().UnixNano()),
 			StartOffset: kafka.LastOffset, MinBytes: 1, MaxBytes: 10e6,
 		}),
 	}
 }
 
+// Run loops reading responses and dispatches them to the right per-correlation
+// channel.
+//
+// TODO: loop on g.reader.ReadMessage(ctx). For each message:
+//   - quote.UnmarshalResponse it
+//   - look up g.chans[r.CorrelationID] under the mutex
+//   - if a channel is registered, send the response (non-blocking)
+//   - exit cleanly on context cancel
 func (g *Gatherer) Run(ctx context.Context) {
-	for {
-		m, err := g.reader.ReadMessage(ctx)
-		if err != nil {
-			return
-		}
-		r, err := quote.UnmarshalResponse(m.Value)
-		if err != nil {
-			continue
-		}
-		g.mu.Lock()
-		ch, ok := g.chans[r.CorrelationID]
-		g.mu.Unlock()
-		if ok {
-			select {
-			case ch <- r:
-			default:
-			}
-		}
-	}
+	panic("TODO: implement the dispatch loop described in the comment")
 }
 
 func (g *Gatherer) Subscribe(corr string, n int) chan quote.Response {
@@ -69,23 +58,14 @@ func (g *Gatherer) Unsubscribe(corr string) {
 }
 
 // Best returns the cheapest response collected before the deadline.
-// Returns ok=false if no response arrived in time.
+//
+// TODO:
+//   - Loop on a select with two cases: a response on ch, or a timer firing.
+//   - Track the running minimum-price response.
+//   - When the timer fires, return the best so far and ok=true,
+//     or zero value and ok=false if nothing arrived.
 func Best(ch <-chan quote.Response, deadline time.Duration) (quote.Response, bool) {
-	timer := time.NewTimer(deadline)
-	defer timer.Stop()
-	var best quote.Response
-	have := false
-	for {
-		select {
-		case r := <-ch:
-			if !have || r.PriceCents < best.PriceCents {
-				best = r
-				have = true
-			}
-		case <-timer.C:
-			return best, have
-		}
-	}
+	panic("TODO: deadline-bounded min selection — see comment")
 }
 
 func main() {
@@ -94,7 +74,7 @@ func main() {
 	g := NewGatherer()
 	defer g.reader.Close()
 	go g.Run(ctx)
-	time.Sleep(500 * time.Millisecond) // let the reader join
+	time.Sleep(500 * time.Millisecond)
 
 	w := &kafka.Writer{Addr: kafka.TCP(shared.Broker()), Topic: quote.TopicReq, Balancer: &kafka.Hash{}, RequiredAcks: kafka.RequireAll}
 	defer w.Close()

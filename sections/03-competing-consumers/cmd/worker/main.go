@@ -22,13 +22,7 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	r := kafka.NewReader(kafka.ReaderConfig{
-		Brokers:     []string{shared.Broker()},
-		Topic:       work.Topic,
-		GroupID:     work.Group,
-		StartOffset: kafka.FirstOffset,
-		MinBytes:    1, MaxBytes: 10e6,
-	})
+	r := newReader(shared.Broker())
 	defer r.Close()
 
 	log.Printf("[%s] running", *id)
@@ -38,11 +32,24 @@ func main() {
 		if err != nil {
 			return
 		}
-		t, _ := work.Unmarshal(m.Value)
+		_ = m
 		work.Simulate(*dur)
 		count++
 		if count%50 == 0 {
-			log.Printf("[%s] processed %d tasks (last: %s p=%d off=%d)", *id, count, t.TaskID, m.Partition, m.Offset)
+			log.Printf("[%s] processed %d tasks", *id, count)
 		}
 	}
+}
+
+// newReader builds the consumer-group reader.
+//
+// TODO: kafka.NewReader on work.Topic, GroupID=work.Group,
+// StartOffset=kafka.FirstOffset. Multiple instances of THIS binary must share
+// the load — the group ID is the magic that makes that happen.
+//
+// With more partitions than workers, Kafka splits partitions across workers.
+// With more workers than partitions, the extras stay idle — that's the
+// experimental observation this section invites.
+func newReader(broker string) *kafka.Reader {
+	panic("TODO: kafka.NewReader on work.Topic, GroupID=work.Group")
 }

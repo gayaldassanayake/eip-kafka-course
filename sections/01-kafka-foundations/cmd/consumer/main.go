@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -32,36 +31,28 @@ func main() {
 	}
 }
 
-// NewReader returns a consumer-group Reader. The group ID is what causes
-// Kafka to track committed offsets for us and split partitions across
-// instances of this binary.
+// NewReader returns a consumer-group Reader for `topic` with GroupID = `group`.
+//
+// TODO:
+//   - Brokers: []string{broker}
+//   - Topic = topic, GroupID = group
+//   - StartOffset = kafka.FirstOffset so historical messages get replayed on first run
+//   - sensible MinBytes/MaxBytes (1 / 10e6 works fine)
+//
+// Hint: do NOT set Partition when using GroupID; kafka-go panics.
 func NewReader(broker string) *kafka.Reader {
-	return kafka.NewReader(kafka.ReaderConfig{
-		Brokers:     []string{broker},
-		Topic:       topic,
-		GroupID:     group,
-		StartOffset: kafka.FirstOffset, // process history on first run; ignored once group has commits
-		MinBytes:    1,
-		MaxBytes:    10e6,
-	})
+	panic("TODO: build *kafka.Reader using kafka.NewReader and the config above")
 }
 
-// Run reads until ctx is done or the reader is closed.
+// Run reads messages until ctx is done. For each message: Unmarshal to an Order
+// and log it.
+//
+// TODO: loop on r.ReadMessage(ctx). Decode each message with orders.Unmarshal
+// and log fields including m.Partition + m.Offset to make per-partition
+// ordering visible.
 func Run(ctx context.Context, r *kafka.Reader) error {
-	for {
-		m, err := r.ReadMessage(ctx)
-		if err != nil {
-			if errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
-				return nil
-			}
-			return err
-		}
-		o, err := orders.Unmarshal(m.Value)
-		if err != nil {
-			log.Printf("skip malformed message at p=%d off=%d: %v", m.Partition, m.Offset, err)
-			continue
-		}
-		log.Printf("partition=%d offset=%d %s seq=%d %s $%.2f",
-			m.Partition, m.Offset, o.OrderID, o.Seq, o.Event, o.Amount)
-	}
+	panic("TODO: implement the read loop")
 }
+
+// Keep this here — kept around so future revisions can attach Order metadata.
+var _ = orders.Order{}

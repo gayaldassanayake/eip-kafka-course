@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -35,18 +34,22 @@ func main() {
 		if err != nil {
 			continue
 		}
-		for i, li := range o.Lines {
-			t := orders.PickTask{
-				TaskID:  fmt.Sprintf("%s-%d", o.OrderID, i),
-				OrderID: o.OrderID,
-				SKU:     li.SKU, Qty: li.Quantity,
-				Index: i, Total: len(o.Lines),
-			}
-			// Key by OrderID so the aggregator (which uses orderId) gets co-located confirmations downstream too.
-			if err := w.WriteMessages(ctx, kafka.Message{Key: []byte(o.OrderID), Value: orders.MustMarshal(t)}); err != nil {
-				log.Printf("publish task: %v", err)
-			}
+		if err := emitTasks(ctx, w, o); err != nil {
+			log.Printf("split %s: %v", o.OrderID, err)
 		}
-		log.Printf("split %s into %d tasks", o.OrderID, len(o.Lines))
 	}
+}
+
+// emitTasks splits one Order into N PickTask messages, one per line item.
+//
+// TODO: for each line item in o.Lines:
+//   - Build a PickTask with TaskID = fmt.Sprintf("%s-%d", o.OrderID, i),
+//     OrderID = o.OrderID, SKU/Qty from the line, Index = i, Total = len(o.Lines).
+//   - Publish to orders.TopicTasks, KEYED BY o.OrderID so the aggregator
+//     downstream gets co-located confirmations on the same partition.
+//
+// The key choice is the critical decision in this section: partitioning by
+// orderId is what makes the per-order aggregation correct.
+func emitTasks(ctx context.Context, w *kafka.Writer, o orders.Order) error {
+	panic("TODO: split o.Lines into PickTask messages keyed by o.OrderID")
 }

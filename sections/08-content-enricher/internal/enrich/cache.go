@@ -33,8 +33,10 @@ type EnrichedOrder struct {
 
 func Marshal(v any) []byte { b, _ := json.Marshal(v); return b }
 
-// UserCache is a tiny KTable-equivalent. The side consumer calls Put on every
-// users-topic message; the main consumer calls Get on every order.
+// UserCache is a tiny KTable-equivalent. A "side consumer" calls Put on every
+// users-topic message; the main consumer calls Get on every order to enrich.
+//
+// TODO: make this thread-safe — Put and Get can race. Use a sync.RWMutex.
 type UserCache struct {
 	mu sync.RWMutex
 	m  map[string]User
@@ -42,17 +44,14 @@ type UserCache struct {
 
 func NewUserCache() *UserCache { return &UserCache{m: make(map[string]User)} }
 
+// TODO: take the write lock, store u keyed by u.UserID.
 func (c *UserCache) Put(u User) {
-	c.mu.Lock()
-	c.m[u.UserID] = u
-	c.mu.Unlock()
+	panic("TODO: lock c.mu, set c.m[u.UserID] = u")
 }
 
+// TODO: take the read lock, return c.m[userID] and a found bool.
 func (c *UserCache) Get(userID string) (User, bool) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	u, ok := c.m[userID]
-	return u, ok
+	panic("TODO: lock c.mu (read), return c.m[userID] and ok")
 }
 
 func (c *UserCache) Len() int {

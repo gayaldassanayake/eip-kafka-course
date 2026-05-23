@@ -2,8 +2,6 @@ package routing
 
 import (
 	"encoding/json"
-	"fmt"
-	"strings"
 )
 
 const (
@@ -26,17 +24,12 @@ func Unmarshal(b []byte) (Order, error) {
 	return o, err
 }
 
-// Route picks the destination topic for an order. Returns an error for
-// regions we haven't onboarded yet so the caller can DLQ them.
+// Route picks the destination topic for an order.
+//
+// TODO: switch on the upper-cased Region. Return the matching topic name
+// (TopicUS / TopicEU / TopicAPAC). For an unrecognized region, return a
+// non-nil error so the caller can decide whether to DLQ it. Centralizing this
+// decision in one place is the whole point of the Content-Based Router pattern.
 func Route(o Order) (string, error) {
-	switch strings.ToUpper(o.Region) {
-	case "US":
-		return TopicUS, nil
-	case "EU":
-		return TopicEU, nil
-	case "APAC":
-		return TopicAPAC, nil
-	default:
-		return "", fmt.Errorf("unknown region %q for order %s", o.Region, o.OrderID)
-	}
+	panic("TODO: switch on o.Region (case-insensitive) -> return topic name or error")
 }

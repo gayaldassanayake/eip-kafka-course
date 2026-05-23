@@ -3,8 +3,6 @@ package translator
 import (
 	"encoding/json"
 	"encoding/xml"
-	"fmt"
-	"strings"
 )
 
 const (
@@ -41,22 +39,20 @@ type CanonicalOrder struct {
 }
 
 // TranslateXML parses the partner XML payload and emits the canonical JSON
-// representation. Adjust field mapping here if the partner's schema changes —
-// that's the whole point of this pattern.
+// representation.
+//
+// TODO:
+//   1. xml.Unmarshal the input into a PartnerOrder.
+//   2. Reject empty IDs with an error.
+//   3. Build a CanonicalOrder. The canonical OrderID drops the "P-" prefix from
+//      the partner ID. Copy buyer email, name, currency, amount.
+//   4. json.Marshal the canonical order and return.
+//
+// Adjust field mapping here if the partner's schema changes — that's the whole
+// point of the pattern.
 func TranslateXML(in []byte) ([]byte, error) {
-	var p PartnerOrder
-	if err := xml.Unmarshal(in, &p); err != nil {
-		return nil, fmt.Errorf("parse partner xml: %w", err)
-	}
-	if p.ID == "" {
-		return nil, fmt.Errorf("missing order id")
-	}
-	c := CanonicalOrder{
-		OrderID:   strings.TrimPrefix(p.ID, "P-"),
-		Email:     p.Buyer.Email,
-		BuyerName: p.Buyer.Name,
-		Currency:  p.Total.Currency,
-		Amount:    p.Total.Amount,
-	}
-	return json.Marshal(c)
+	panic("TODO: parse PartnerOrder XML, map to CanonicalOrder, return JSON bytes")
 }
+
+// helper kept to satisfy imports if the student uses json directly.
+var _ = json.Marshal
