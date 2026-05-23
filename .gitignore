@@ -1,0 +1,17 @@
+# Go
+*.exe
+*.test
+*.out
+*.prof
+bin/
+dist/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Local env
+.env
+.env.local

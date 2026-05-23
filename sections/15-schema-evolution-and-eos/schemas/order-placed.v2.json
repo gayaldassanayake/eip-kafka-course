@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eip-kafka.local/order-placed.v2.json",
+  "title": "OrderPlaced.v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["orderId", "userId", "amount"],
+  "properties": {
+    "orderId":  { "type": "string", "minLength": 1 },
+    "userId":   { "type": "string", "minLength": 1 },
+    "amount":   { "type": "number", "exclusiveMinimum": 0 },
+    "currency": { "type": "string", "enum": ["USD", "EUR", "GBP"] }
+  }
+}

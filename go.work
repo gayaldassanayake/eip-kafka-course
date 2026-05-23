@@ -1,0 +1,20 @@
+go 1.22
+
+use (
+	./shared
+	./sections/01-kafka-foundations
+	./sections/02-channels
+	./sections/03-competing-consumers
+	./sections/04-message-translator
+	./sections/05-content-based-router
+	./sections/06-message-filter
+	./sections/07-splitter-aggregator
+	./sections/08-content-enricher
+	./sections/09-claim-check
+	./sections/10-dlq-idempotent-receiver
+	./sections/11-scatter-gather
+	./sections/12-saga
+	./sections/13-outbox
+	./sections/14-event-sourcing-cqrs
+	./sections/15-schema-evolution-and-eos
+)
